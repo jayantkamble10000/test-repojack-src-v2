@@ -1,0 +1,42 @@
+name: Push from Renamed Repo
+on:
+  workflow_dispatch:
+
+permissions:
+  packages: write
+  contents: read
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Login to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+      
+      - name: Push to OLD package name
+        run: |
+          echo "FROM alpine:latest" > Dockerfile
+          echo 'CMD ["echo", "pushed-from-renamed-repo"]' >> Dockerfile
+          
+          # Try pushing with the OLD repo name (original package name)
+          docker build -t ghcr.io/jayantkamble10000/test-repojack-src:v3-from-renamed .
+          echo "=== Pushing to OLD name from renamed repo ==="
+          docker push ghcr.io/jayantkamble10000/test-repojack-src:v3-from-renamed 2>&1
+          echo "EXIT CODE: $?"
+          
+          # Also try pushing with the NEW name
+          echo ""
+          docker build -t ghcr.io/${{ github.repository }}:v1 .
+          echo "=== Pushing to NEW name ==="
+          docker push ghcr.io/${{ github.repository }}:v1 2>&1
+          echo "EXIT CODE: $?"
+          
+          echo ""
+          echo "=== List tags for OLD name ==="
+          TOKEN=$(curl -s "https://ghcr.io/token?service=ghcr.io&scope=repository:jayantkamble10000/test-repojack-src:pull" | python3 -c "import json,sys; print(json.load(sys.stdin).get('token',''))")
+          curl -s -H "Authorization: Bearer $TOKEN" "https://ghcr.io/v2/jayantkamble10000/test-repojack-src/tags/list"
+          
+          echo ""
+          echo "=== List tags for NEW name ==="
+          TOKEN2=$(curl -s "https://ghcr.io/token?service=ghcr.io&scope=repository:${{ github.repository }}:pull" | python3 -c "import json,sys; print(json.load(sys.stdin).get('token',''))")
+          curl -s -H "Authorization: Bearer $TOKEN2" "https://ghcr.io/v2/${{ github.repository }}/tags/list"
